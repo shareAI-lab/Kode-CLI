@@ -291,12 +291,16 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
       return { result: true }
     }
 
-    const allowRule = matchPermissionRuleForPath({
-      inputPath: toolPath,
-      toolPermissionContext: effectiveToolPermissionContext,
-      operation: 'edit',
-      behavior: 'allow',
-    })
+    // Plan mode is read-only: an allow rule saved in another mode must not
+    // approve a write here without asking. The plan file is allowed above.
+    const allowRule =
+      effectiveToolPermissionContext.mode !== 'plan' &&
+      matchPermissionRuleForPath({
+        inputPath: toolPath,
+        toolPermissionContext: effectiveToolPermissionContext,
+        operation: 'edit',
+        behavior: 'allow',
+      })
     if (allowRule) return { result: true }
 
     return {

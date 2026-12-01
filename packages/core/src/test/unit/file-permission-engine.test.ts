@@ -189,6 +189,71 @@ describe('Compatibility: filesystem permission engine', () => {
     }
   })
 
+  test('a saved Edit allow rule does not approve writes in plan mode', async () => {
+    const filePath = path.join(process.cwd(), 'kode-plan-mode-probe.txt')
+    const withRule = (mode: 'plan' | 'cautious') =>
+      makeContext({
+        toolPermissionContext: {
+          ...createInitialToolPermissionContext({
+            isBypassPermissionsModeAvailable: true,
+          }),
+          mode,
+          alwaysAllowRules: { localSettings: ['Edit(**)'] },
+        },
+      })
+
+    const cautious = await hasPermissionsToUseTool(
+      FileWriteTool,
+      { file_path: filePath, content: 'x' },
+      withRule('cautious'),
+      createAssistantMessage(''),
+    )
+    expect(cautious.result).toBe(true)
+
+    const plan = await hasPermissionsToUseTool(
+      FileWriteTool,
+      { file_path: filePath, content: 'x' },
+      withRule('plan'),
+      createAssistantMessage(''),
+    )
+    expect(plan.result).toBe(false)
+  })
+
+  test('still allows writing the plan file in plan mode', async () => {
+    const tmpConfig = mkdtempSync(path.join(tmpdir(), 'kode-plan-config-'))
+    const previousConfigDir = process.env.KODE_CONFIG_DIR
+    process.env.KODE_CONFIG_DIR = tmpConfig
+
+    try {
+      const ctx = makeContext({
+        toolPermissionContext: {
+          ...createInitialToolPermissionContext({
+            isBypassPermissionsModeAvailable: true,
+          }),
+          mode: 'plan',
+        },
+        messageLogName: 'plan-mode-test',
+        forkNumber: 0,
+      })
+      const planFilePath = getPlanFilePath(
+        undefined,
+        getPlanConversationKey(ctx),
+      )
+      mkdirSync(path.dirname(planFilePath), { recursive: true })
+
+      const result = await hasPermissionsToUseTool(
+        FileWriteTool,
+        { file_path: planFilePath, content: 'plan' },
+        ctx,
+        createAssistantMessage(''),
+      )
+      expect(result.result).toBe(true)
+    } finally {
+      process.env.KODE_CONFIG_DIR = previousConfigDir
+      rmSync(tmpConfig, { recursive: true, force: true })
+    }
+  })
+
   test('allows writing to the plan file for the current conversation', async () => {
     const tmpConfig = mkdtempSync(path.join(tmpdir(), 'kode-plan-config-'))
     const previousConfigDir = process.env.KODE_CONFIG_DIR
