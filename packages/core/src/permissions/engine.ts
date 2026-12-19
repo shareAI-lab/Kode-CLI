@@ -24,6 +24,7 @@ import {
 } from '#core/utils/permissions/fileToolPermissionEngine'
 
 import { checkToolPermissionByName } from './policies/byToolName'
+import { checkBashToolPermission } from './policies/bashTool'
 import { getStringFromInput } from './policies/input'
 
 export {
@@ -207,10 +208,6 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
   const effectiveDeniedTools = [...new Set(deniedTools)]
   const effectiveAskedTools = [...new Set(askedTools)]
 
-  if (tool.name === 'Bash' && effectiveAllowedTools.includes('Bash')) {
-    return { result: true }
-  }
-
   const effectiveToolPermissionContext = {
     ...toolPermissionContext,
     alwaysAllowRules: { ...toolPermissionContext.alwaysAllowRules },
@@ -226,6 +223,21 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
     effectiveToolPermissionContext.alwaysAllowRules.command = [
       ...new Set([...existing, ...commandAllowedTools]),
     ]
+  }
+
+  // A bare `Bash` allow rule approves every command, but Bash deny rules
+  // (hard denials that never prompt) must still win, as they do for `Bash(*)`.
+  if (tool.name === 'Bash' && effectiveAllowedTools.includes('Bash')) {
+    const bashResult = await checkBashToolPermission({
+      tool,
+      input,
+      context,
+      effectiveToolPermissionContext,
+    })
+    if (bashResult.result === false && bashResult.shouldPromptUser === false) {
+      return bashResult
+    }
+    return { result: true }
   }
 
   const checkEditPermissionForPath = (toolPath: string): PermissionResult => {
