@@ -175,11 +175,10 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
   }
 
   const isFilesystemLikeTool = FILESYSTEM_LIKE_TOOL_NAMES.has(tool.name)
+  let needsPermission = true
   if (!isFilesystemLikeTool) {
     try {
-      if (!tool.needsPermissions(input as never)) {
-        return { result: true }
-      }
+      needsPermission = tool.needsPermissions(input as never)
     } catch (error) {
       logError(`Error checking permissions: ${error}`)
       return { result: false, message: 'Error checking permissions' }
@@ -206,6 +205,15 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
   ]
   const effectiveDeniedTools = [...new Set(deniedTools)]
   const effectiveAskedTools = [...new Set(askedTools)]
+
+  // Tools that need no permission still have to honor deny and ask rules.
+  if (
+    !needsPermission &&
+    !effectiveDeniedTools.includes(tool.name) &&
+    !effectiveAskedTools.includes(tool.name)
+  ) {
+    return { result: true }
+  }
 
   if (tool.name === 'Bash' && effectiveAllowedTools.includes('Bash')) {
     return { result: true }
